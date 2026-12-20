@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Helpdesk roster</title>
+<meta name="claude:search" content="A light, colourful shift roster for a six-person IT helpdesk team. Shows who is on shift today, a week-by-week grid of shifts, standby cover, leave and overtime, staff contact numbers, and a reminder builder that creates a calendar file for Google Calendar on Android with an evening-before alert and an alarm an hour before each shift. Also known as a rota, duty roster or shift planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Plan: pale blue-white canvas, navy ink, one royal-blue accent; four shift colours by start time.
+   Layout: header band, "who is on" cards, week grid (staff x days), reminders panel, team contacts. */
+:root{
+  color-scheme:light;
+  --bg:#F3F6FB; --surface:#FFFFFF; --ink:#14223B; --muted:#5E6E88; --line:#E1E8F2; --accent:#2A55E5; --accent-soft:#E7EDFF;
+  --early:#0B8F80; --early-bg:#DFF4F0;
+  --day:#7048D6;   --day-bg:#EDE7FC;
+  --mid:#2A55E5;   --mid-bg:#E5ECFF;
+  --late:#C96A0F;  --late-bg:#FFEEDA;
+  --ot:#CF3556;    --ot-bg:#FDE4EA;
+  --off:#7B8AA3;   --off-bg:#EEF2F8;
+  --ph:#9A7400;    --ph-bg:#FFF4CC;
+  --display:'Bricolage Grotesque',system-ui,sans-serif; --body:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+.wrap{max-width:1140px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:20px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #8FA8FF;outline-offset:2px}
+
+/* header */
+.top{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:linear-gradient(120deg,#FFFFFF 0%,#EAF0FF 100%);border:1px solid var(--line);border-radius:20px;padding:16px 20px}
+.top img{height:64px;width:auto;border-radius:12px;display:block}
+/* logo: drops in on load, then glows gently; lifts on hover or tap */
+.top img{animation:logoIn .9s cubic-bezier(.2,.9,.3,1.25) backwards,logoGlow 4s 1s ease-in-out infinite;transition:transform .35s cubic-bezier(.2,.9,.3,1.25)}
+.logo{position:relative;display:block;flex:none;border-radius:12px;transition:transform .35s cubic-bezier(.2,.9,.3,1.25)}
+.logo:hover,.logo:active{transform:scale(1.07) rotate(-2deg)}
+/* shimmer: a light band sweeps across the logo every few seconds */
+.logo::after{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.6) 47%,rgba(255,255,255,.18) 54%,transparent 68%) no-repeat;background-size:250% 100%;background-position:130% 0;animation:shimmer 3.6s 1.2s ease-in-out infinite}
+@keyframes shimmer{0%{background-position:130% 0}45%,100%{background-position:-30% 0}}
+@keyframes logoIn{from{opacity:0;transform:translateY(-14px) scale(.85) rotate(-6deg);filter:blur(4px)}}
+@keyframes logoGlow{0%,100%{box-shadow:0 4px 12px rgba(42,85,229,.18);filter:brightness(1)}50%{box-shadow:0 0 0 5px rgba(42,85,229,.12),0 10px 26px rgba(42,85,229,.38);filter:brightness(1.12) saturate(1.1)}}
+@media (prefers-reduced-motion:reduce){.top img,.logo{animation:none;transition:none}.logo::after{display:none}}
+.top .t{flex:1;min-width:220px}
+.top h1{font-size:28px;line-height:1.1}
+.top p{margin:4px 0 0;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:600;min-height:40px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#1F44C4;color:#fff}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* chips row */
+.people{display:flex;gap:8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:600;min-height:40px}
+.pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card>h2{font-size:20px;margin-bottom:12px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card>h2 small{font-family:var(--body);font-size:14px;font-weight:500;color:var(--muted)}
+
+/* chips: shift types */
+.chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:12px;font-weight:700;font-size:13.5px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip small{font-weight:500;font-size:11.5px;opacity:.85;white-space:normal}
+.k-early{background:var(--early-bg);color:var(--early)} .k-day{background:var(--day-bg);color:var(--day)}
+.k-mid{background:var(--mid-bg);color:var(--mid)}     .k-late{background:var(--late-bg);color:var(--late)}
+.k-ot{background:var(--ot-bg);color:var(--ot)}         .k-off{background:var(--off-bg);color:var(--off);font-weight:600}
+.k-ll{background:repeating-linear-gradient(135deg,#F3EEFB,#F3EEFB 6px,#EBE3F8 6px,#EBE3F8 12px);color:#6A4FB0}
+.k-ph{background:var(--ph-bg);color:var(--ph)}
+.k-sb{background:#fff;border:1.5px dashed #9AA9C4;color:var(--ink)}
+
+/* on today */
+.dayhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.dayhead .btn{padding:6px 12px;min-height:36px}
+.dayhead strong{font-family:var(--display);font-size:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.person{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;gap:10px;align-items:center;background:#FCFDFF;min-width:0}
+.av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--accent-soft);color:var(--accent)}
+.person b{display:block}
+.person .meta{min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#16B364;margin-right:6px;box-shadow:0 0 0 0 rgba(22,179,100,.5);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(22,179,100,0)}100%{box-shadow:0 0 0 0 rgba(22,179,100,0)}}
+@media (prefers-reduced-motion:reduce){.live{animation:none}}
+
+/* week grid */
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:880px;background:var(--surface)}
+.grid th,.grid td{padding:8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:middle;text-align:left}
+.grid tr>*:last-child{border-right:0}
+.grid tbody tr:last-child>*{border-bottom:0}
+.grid thead th{background:#F8FAFE;font-weight:600;color:var(--muted);font-size:13px;position:sticky;top:0}
+.grid thead th button{all:unset;cursor:pointer;display:block;width:100%}
+.grid thead th b{display:block;color:var(--ink);font-family:var(--display);font-size:17px}
+.grid th.name{position:sticky;left:0;background:#F8FAFE;z-index:1;min-width:116px;color:var(--ink)}
+.grid td.name{position:sticky;left:0;background:var(--surface);z-index:1;font-weight:600}
+.grid .sel{background:#F2F6FF}
+.grid thead th.sel{background:var(--accent-soft)}
+.grid .today b::after{content:"Today";font-family:var(--body);font-size:10.5px;font-weight:700;background:var(--accent);color:#fff;border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+.grid tr.sbrow td,.grid tr.sbrow th{background:#FAFBFD}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.legend .chip{padding:3px 9px;font-size:12px}
+
+/* reminders */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}
+@media (max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form label{min-width:0}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.form input,.form select{min-width:0;width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:#fff;color:var(--ink);min-height:42px}
+.form .full{grid-column:1/-1}
+.preview{background:var(--accent-soft);border-radius:12px;padding:12px 14px;color:#1B3AA6;margin:14px 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+ol.how{margin:14px 0 0;padding-left:20px;color:var(--muted)} ol.how li{margin:3px 0}
+.up{display:flex;flex-direction:column;gap:6px;max-height:440px;overflow:auto}
+.up .row{display:grid;grid-template-columns:92px auto 1fr;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
+.up .row .alerts{font-size:12.5px;color:var(--muted)}
+.up .row a{color:var(--accent);font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap}
+.up .row a:hover{text-decoration:underline}
+@media (max-width:520px){.up .row{grid-template-columns:70px 1fr}.up .row .alerts{grid-column:1/-1}}
+textarea.ics{width:100%;height:120px;border:1px solid var(--line);border-radius:10px;padding:8px;font:12px/1.4 ui-monospace,monospace;margin-top:10px}
+.empty{color:var(--muted);padding:12px 0}
+.note{color:var(--muted);font-size:13.5px;margin:12px 0}
+#up-status{margin-top:12px}#up-status ul{margin:6px 0 0;padding-left:20px;color:#8A4B00}
+.ok{color:#0B7A4B;font-weight:600}.bad{color:var(--ot);font-weight:600}
+
+/* duty bot */
+.bot{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.bot-btn{all:unset;cursor:pointer;width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFFFFF,#DCE5FF);box-shadow:0 10px 30px rgba(42,85,229,.28);display:grid;place-items:center;animation:bob 3s ease-in-out infinite}
+.bot-btn:focus-visible{outline:3px solid #8FA8FF;outline-offset:3px}
+.bot-btn svg{width:58px;height:58px;overflow:visible}
+.bot .eye{animation:blink 4s infinite;transform-origin:center;transform-box:fill-box}
+.bot .ant{animation:glow 1.6s ease-in-out infinite}
+.bot.alert .bot-btn{animation:shake .6s ease-in-out infinite;background:radial-gradient(circle at 35% 30%,#FFFFFF,#FFD9C2)}
+.bot.alert .ant{fill:#FF5A3C}
+.bubble{max-width:290px;background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 4px 16px;padding:12px 14px;box-shadow:0 12px 32px rgba(20,34,59,.14);font-size:14px}
+.bubble b{display:block;font-family:var(--display);font-size:16px;margin-bottom:2px}
+.bubble .row2{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.bubble .btn{min-height:34px;padding:5px 12px;font-size:13px}
+.bubble select{border:1px solid var(--line);border-radius:8px;padding:6px;margin-top:6px;width:100%;background:#fff}
+.bot.alert .bubble{border-color:#FFB48F;background:#FFF7F2}
+@keyframes bob{50%{transform:translateY(-6px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes glow{50%{opacity:.35}}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+@media (prefers-reduced-motion:reduce){.bot-btn,.bot .eye,.bot .ant,.bot.alert .bot-btn{animation:none}}
+
+/* team */
+.team{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.team .person{align-items:flex-start}
+.team a{color:var(--accent);font-weight:600;text-decoration:none;font-variant-numeric:tabular-nums}
+.foot{padding-bottom:70px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="logo"><img src="__LOGO__" alt="MyT IT Helpdesk"></span>
+    <div class="t"><h1>IT Helpdesk roster</h1><p id="range"></p></div>
+    <button class="btn primary" id="btn-today" type="button">Jump to today</button>
+  </header>
+
+  <div class="people" id="people" role="group" aria-label="Filter by person"></div>
+
+  <section class="card" aria-labelledby="h-day">
+    <div class="dayhead">
+      <button class="btn" id="prev-day" type="button" aria-label="Previous day">&larr;</button>
+      <strong id="h-day"></strong>
+      <button class="btn" id="next-day" type="button" aria-label="Next day">&rarr;</button>
+    </div>
+    <div class="cards" id="day-cards"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-week">
+    <h2 id="h-week">Week <small id="week-range"></small>
+      <span style="flex:1"></span>
+      <button class="btn" id="prev-wk" type="button" aria-label="Previous week">&larr; Week</button>
+      <button class="btn" id="next-wk" type="button" aria-label="Next week">Week &rarr;</button>
+    </h2>
+    <div class="scroll"><table class="grid" id="grid"></table></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-rem">
+    <h2 id="h-rem">Reminders and calendar <small id="rem-for"></small></h2>
+    <div id="rem-pick" class="people"></div>
+    <div class="two" id="rem-body">
+      <div>
+        <div class="form">
+          <label>Evening-before alert<input type="time" id="eve" value="19:00"></label>
+          <label>Alarm before shift
+            <select id="lead"><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="90">90 minutes</option><option value="120">2 hours</option></select>
+          </label>
+          <label class="full"><span>Include standby duty</span><select id="sb"><option value="1" selected>Yes, add standby nights</option><option value="0">No, shifts only</option></select></label>
+        </div>
+        <div class="preview" id="preview"></div>
+        <div class="actions">
+          <button class="btn primary" id="dl" type="button">Download calendar file (.ics)</button>
+          <button class="btn" id="show-ics" type="button">Show text to copy</button>
+        </div>
+        <textarea class="ics" id="ics-text" hidden readonly aria-label="Calendar file text"></textarea>
+        <ol class="how">
+          <li>Download the file on the Android phone and tap it, then choose Google Calendar.</li>
+          <li>Or on a computer open <a href="https://calendar.google.com/calendar/u/0/r/settings/export" target="_blank" rel="noopener">Google Calendar import</a> and pick the file.</li>
+          <li>Each shift gets a notification the evening before and an alert before it starts. In the Calendar app, set the notification sound to alarm-like volume.</li>
+        </ol>
+      </div>
+      <div>
+        <h3 style="font-size:16px;margin-bottom:8px">Upcoming duty</h3>
+        <div class="up" id="upcoming"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-up">
+    <h2 id="h-up">Update the roster <small>upload the next sheet and everything refreshes</small></h2>
+    <div class="form">
+      <label>Roster sheet (.xlsx)<input type="file" id="f-roster" accept=".xlsx,.xls"></label>
+      <label>Contact numbers (.xlsx, optional)<input type="file" id="f-contacts" accept=".xlsx,.xls"></label>
+    </div>
+    <p class="note">Same layout as before: one tab per month, a Noms / Prenoms row of dates for each week, one row per technician, then the Stand By Roster row. New dates are added and dates already on the page are replaced. The week grid, today view, reminders and calendar files all rebuild from it.</p>
+    <div class="actions"><button class="btn" id="reset" type="button">Back to the original roster</button><button class="btn primary" id="saveall" type="button" hidden>Save for everyone</button></div>
+    <div id="up-status" role="status" aria-live="polite"></div>
+    <div id="net" hidden>
+      <div class="form" style="margin-top:16px"><label class="full">Online roster link (OneDrive, Google Sheets, Google Drive or Dropbox)<input type="url" id="f-url" placeholder="Paste the shared link to the roster sheet"></label></div>
+      <div class="actions" style="margin-top:10px"><button class="btn primary" id="net-save" type="button">Use this link and check now</button></div>
+      <p class="note">The app checks this link each time it opens and every 15 minutes while it is open, then updates the roster and your alarms.</p>
+      <div id="net-status" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-team">
+    <h2 id="h-team">Team contacts</h2>
+    <div class="team" id="team"></div>
+  </section>
+  <p class="foot">Times are Mauritius time (UTC+4). Days with no standby name in the sheet show a dash.</p>
+</div>
+
+<div class="bot" id="bot">
+  <div class="bubble" id="bot-bubble" role="status" aria-live="polite" hidden></div>
+  <button class="bot-btn" id="bot-btn" type="button" aria-label="Duty bot: show and say my next duty" aria-expanded="false">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <line x1="32" y1="6" x2="32" y2="14" stroke="#14223B" stroke-width="3" stroke-linecap="round"/>
+      <circle class="ant" cx="32" cy="6" r="4" fill="#2A55E5"/>
+      <rect x="10" y="14" width="44" height="34" rx="12" fill="#2A55E5"/>
+      <rect x="16" y="20" width="32" height="20" rx="8" fill="#EAF0FF"/>
+      <ellipse class="eye" cx="25" cy="30" rx="3.5" ry="4.5" fill="#14223B"/>
+      <ellipse class="eye" cx="39" cy="30" rx="3.5" ry="4.5" fill="#14223B"/>
+      <path d="M27 36 q5 3 10 0" stroke="#14223B" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <rect x="6" y="26" width="5" height="10" rx="2.5" fill="#14223B"/><rect x="53" y="26" width="5" height="10" rx="2.5" fill="#14223B"/>
+      <rect x="22" y="48" width="20" height="8" rx="4" fill="#14223B"/>
+    </svg>
+  </button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script id="roster-data" type="application/json">__DATA__</script>
+<script>
+const BASE=JSON.parse(document.getElementById('roster-data').textContent);
+const TZ='Indian/Mauritius', LS='helpdesk-roster-v1';
+let DATA,STAFF,DAYS,KEYS,MIN,MAX;
+function setData(d){DATA=d;STAFF=d.staff;DAYS=d.days;KEYS=Object.keys(DAYS).sort();MIN=KEYS[0];MAX=KEYS[KEYS.length-1]}
+// a viewer's own upload is kept in this browser only; it is ignored once a newer roster is saved for everyone
+try{const sv=JSON.parse(localStorage.getItem(LS)||'null'); setData(sv&&sv.base===BASE.rev?sv.data:BASE)}catch(e){setData(BASE)}
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const D=s=>new Date(s+'T00:00:00Z'), iso=d=>d.toISOString().slice(0,10);
+const add=(s,n)=>iso(new Date(D(s).getTime()+n*864e5));
+const monday=s=>add(s,-((D(s).getUTCDay()+6)%7));
+const fmt=(s,o)=>D(s).toLocaleDateString('en-GB',{timeZone:'UTC',...o});
+const mins=t=>{const[h,m]=t.split(':');return +h*60+ +m};
+const clamp=s=>s<MIN?MIN:s>MAX?MAX:s;
+function nowMU(){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,min:+p.hour*60+ +p.minute}}
+const TODAY=nowMU().date;
+
+const state={date:clamp(TODAY),who:'all'};
+const TODAY0=TODAY;
+
+/* ---- shift classification ---- */
+function kind(x){
+  if(x.t==='ot')return'ot'; if(x.t==='off')return'off'; if(x.t==='ll')return'll'; if(x.t==='ph')return'ph'; if(x.t==='note')return'll'; if(x.t!=='shift')return'off';
+  const s=mins(x.s); if(s===510&&x.e==='17:30')return'day'; return s<540?'early':s<720?'mid':'late';
+}
+const LABEL={early:'Early',day:'Long day',mid:'Mid',late:'Late',ot:'Overtime',off:'Off',ll:'Leave',ph:'Public holiday',sb:'Standby'};
+const span=x=>`${x.s}\u2013${x.e}`;
+function chip(x){
+  const k=kind(x), c=el('span','chip k-'+k);
+  if(x.t==='shift'||x.t==='ot'){c.textContent=(x.t==='ot'?'OT ':'')+span(x); if(x.note){c.appendChild(el('small',0,x.note))}}
+  else if(k==='ph'){c.textContent='Holiday'; if(x.note)c.appendChild(el('small',0,x.note))}
+  else c.textContent=x.t==='note'?x.note:LABEL[k];
+  return c;
+}
+function sbChip(s){
+  const c=el('span','chip k-sb'); c.textContent=s.who; c.appendChild(el('small',0,(s.s?`${s.s}\u2013${s.e}`:'On call')+(s.note?` \u00b7 ${s.note}`:'')));
+  return c;
+}
+const works=x=>x.t==='shift'||x.t==='ot';
+
+/* ---- header + people ---- */
+function pills(host,noAll){
+  host.replaceChildren();
+  [...(noAll?[]:[['all','Whole team']]),...STAFF.map(s=>[s.n,s.n])].forEach(([v,l])=>{
+    const b=el('button','pill',l); b.type='button'; b.setAttribute('aria-pressed',state.who===v); b.onclick=()=>{state.who=v;render()}; host.appendChild(b);
+  });
+}
+
+/* ---- day cards ---- */
+function renderDay(){
+  const d=DAYS[state.date], isToday=state.date===TODAY, now=nowMU();
+  $('#h-day').textContent=(isToday?'Today, ':'')+fmt(state.date,{weekday:'long',day:'numeric',month:'long'});
+  const host=$('#day-cards'); host.replaceChildren();
+  const rows=STAFF.map(s=>({s,x:d.staff[s.n]})).filter(r=>state.who==='all'||r.s.n===state.who)
+    .sort((a,b)=>(works(b.x)-works(a.x))||((a.x.s||'99')>(b.x.s||'99')?1:-1));
+  rows.forEach(({s,x})=>{
+    const p=el('div','person'), av=el('div','av',s.n[0]), m=el('div','meta'), n=el('b','',s.n);
+    if(isToday&&works(x)&&now.min>=mins(x.s)&&now.min<mins(x.e)){const l=el('span','live');l.title='On shift now';n.prepend(l)}
+    m.append(n,chip(x)); p.append(av,m); host.appendChild(p);
+  });
+  const sb=d.standby;
+  if(sb&&(state.who==='all'||sb.who===state.who)){
+    const p=el('div','person'), m=el('div','meta'); m.append(el('b','','Standby'),sbChip(sb)); p.append(el('div','av','\u260E'),m); host.appendChild(p);
+  }
+}
+
+/* ---- week grid ---- */
+function renderWeek(){
+  const w=monday(state.date), cols=[0,1,2,3,4,5,6].map(i=>add(w,i));
+  $('#week-range').textContent=`${fmt(cols[0],{day:'numeric',month:'short'})} \u2013 ${fmt(cols[6],{day:'numeric',month:'short'})}`;
+  const g=$('#grid'); g.replaceChildren();
+  const hr=el('tr'), th0=el('th','name','Technician'); th0.scope='col'; hr.appendChild(th0);
+  cols.forEach(c=>{
+    const th=el('th',(c===state.date?'sel ':'')+(c===TODAY?'today':'')); th.scope='col';
+    const b=el('button'); b.type='button'; b.disabled=!DAYS[c];
+    b.append(el('span','',fmt(c,{weekday:'short'}))); b.appendChild(el('b','',fmt(c,{day:'numeric',month:'short'})));
+    b.onclick=()=>{state.date=c;render()}; th.appendChild(b); hr.appendChild(th);
+  });
+  const th=el('thead'); th.appendChild(hr); g.appendChild(th);
+  const tb=el('tbody');
+  STAFF.filter(s=>state.who==='all'||s.n===state.who).forEach(s=>{
+    const tr=el('tr'), h=el('th','name',s.n); h.scope='row'; h.style.fontFamily='var(--body)'; tr.appendChild(h);
+    cols.forEach(c=>{const td=el('td',c===state.date?'sel':''); const x=DAYS[c]&&DAYS[c].staff[s.n]; if(x)td.appendChild(chip(x)); else td.appendChild(el('span','chip k-off','\u2013')); tr.appendChild(td)});
+    tb.appendChild(tr);
+  });
+  const sr=el('tr','sbrow'), sh=el('th','name','Standby'); sh.scope='row'; sr.appendChild(sh);
+  cols.forEach(c=>{const td=el('td',c===state.date?'sel':''); const s=DAYS[c]&&DAYS[c].standby;
+    if(s&&(state.who==='all'||s.who===state.who))td.appendChild(sbChip(s)); else td.appendChild(el('span','chip k-off','\u2013')); sr.appendChild(td)});
+  tb.appendChild(sr); g.appendChild(tb);
+}
+function renderLegend(){
+  const l=$('#legend'); l.replaceChildren();
+  [['early','07:30 start'],['day','08:30\u201317:30'],['mid','10:30 start'],['late','12:00 / 13:00 start'],['ot','Overtime'],['ll','Leave'],['ph','Holiday'],['off','Off']].forEach(([k,t])=>{
+    const c=el('span','chip k-'+k,t); l.appendChild(c)}); l.appendChild(el('span','chip k-sb','Standby'));
+}
+
+/* ---- reminders ---- */
+const settings=()=>({eve:$('#eve').value||'19:00',lead:+$('#lead').value,sb:$('#sb').value==='1'});
+function duty(name,from,o){ // list of {date,s,e,kind,title,note} for one person
+  const out=[];
+  KEYS.filter(k=>k>=from).forEach(k=>{
+    const d=DAYS[k], x=d.staff[name];
+    if(x&&works(x))out.push({date:k,s:x.s,e:x.e,type:x.t,title:x.t==='ot'?'IT Helpdesk overtime':'IT Helpdesk shift',note:x.note||''});
+    const b=d.standby;
+    if(o.sb&&b&&b.who===name)out.push({date:k,s:b.s||null,e:b.e||null,type:'sb',title:'IT Helpdesk standby (on call)',note:b.note||''});
+  });
+  return out;
+}
+const hm=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const fromDate=()=>TODAY>MAX?'9999':clamp(TODAY);
+function gcalLink(name,ev){
+  const z=s=>s.replace(/-/g,''), t=m=>hm(m).replace(':','')+'00';
+  const st=ev.s?mins(ev.s):0, en=ev.e?mins(ev.e):0, endDate=ev.e&&en<=st?add(ev.date,1):ev.date;
+  const dates=ev.s?`${z(ev.date)}T${t(st)}/${z(endDate)}T${t(en)}`:`${z(ev.date)}/${z(add(ev.date,1))}`;
+  const q=new URLSearchParams({action:'TEMPLATE',text:`${ev.title}${ev.s?' '+ev.s+'\u2013'+ev.e:''}`,dates,ctz:TZ,details:`${name}${ev.note?' \u00b7 '+ev.note:''}`});
+  return 'https://calendar.google.com/calendar/render?'+q;
+}
+const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+function buildICS(name,o,from){
+  o={eve:'19:00',lead:60,sb:true,...o}; from=from||fromDate();
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//IT Helpdesk roster//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:IT Helpdesk \u2013 '+name,'X-WR-TIMEZONE:'+TZ,
+    'BEGIN:VTIMEZONE','TZID:'+TZ,'BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0400','TZOFFSETTO:+0400','TZNAME:MUT','END:STANDARD','END:VTIMEZONE'];
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z', z=s=>s.replace(/-/g,''), t=m=>hm(m).replace(':','')+'00';
+  const eveMin=mins(o.eve);
+  duty(name,from,o).forEach(ev=>{
+    const timed=!!ev.s, st=timed?mins(ev.s):0, en=timed?mins(ev.e):0, endDate=timed&&en<=st?add(ev.date,1):ev.date;
+    L.push('BEGIN:VEVENT','UID:'+`${ev.date}-${ev.type}-${name}@ithelpdesk`.toLowerCase(),'DTSTAMP:'+stamp);
+    if(timed){L.push(`DTSTART;TZID=${TZ}:${z(ev.date)}T${t(st)}`,`DTEND;TZID=${TZ}:${z(endDate)}T${t(en)}`)}
+    else{L.push(`DTSTART;VALUE=DATE:${z(ev.date)}`,`DTEND;VALUE=DATE:${z(add(ev.date,1))}`)}
+    L.push('SUMMARY:'+esc(ev.title+(timed?` ${ev.s}-${ev.e}`:'')),'DESCRIPTION:'+esc(name+(ev.note?' - '+ev.note:'')),'TRANSP:'+(timed?'OPAQUE':'TRANSPARENT'));
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(`Tomorrow: ${ev.title}${timed?' '+ev.s+'-'+ev.e:''}`),`TRIGGER:-PT${st+1440-eveMin}M`,'END:VALARM');
+    if(timed)L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(`${ev.title} starts in ${o.lead} minutes`),`TRIGGER:-PT${o.lead}M`,'END:VALARM');
+    L.push('END:VEVENT');
+  });
+  L.push('END:VCALENDAR'); return L.join('\r\n')+'\r\n';
+}
+function renderReminders(){
+  const pick=$('#rem-pick'), body=$('#rem-body');
+  if(state.who==='all'){ $('#rem-for').textContent='choose a person'; pills(pick,true); body.hidden=true; return }
+  pick.replaceChildren(); body.hidden=false; $('#rem-for').textContent='for '+state.who;
+  const o=settings(), list=duty(state.who,fromDate(),o), nx=list[0];
+  const pv=$('#preview'); pv.replaceChildren();
+  if(!nx){pv.textContent='No upcoming duty left in this roster.'}
+  else{
+    const lead=o.lead, st=nx.s?mins(nx.s):null;
+    const eveTxt=`${fmt(add(nx.date,-1),{weekday:'short',day:'numeric',month:'short'})} at ${o.eve}`;
+    const al=st==null?'':` and an alarm at ${hm(st-lead)} on ${fmt(nx.date,{weekday:'short',day:'numeric',month:'short'})}`;
+    pv.textContent=`Next duty ${fmt(nx.date,{weekday:'short',day:'numeric',month:'short'})}${nx.s?' '+nx.s+'\u2013'+nx.e:''}${nx.type==='sb'?' (standby)':''}. You will get an alert ${eveTxt}${al}.`;
+  }
+  $('#dl').disabled=!nx;
+  const up=$('#upcoming'); up.replaceChildren();
+  if(!list.length)up.appendChild(el('div','empty','Nothing scheduled from today on.'));
+  list.slice(0,14).forEach(ev=>{
+    const r=el('div','row'); r.appendChild(el('b','',fmt(ev.date,{weekday:'short',day:'numeric',month:'short'})));
+    const c=ev.type==='sb'?sbChip({who:'Standby',s:ev.s,e:ev.e,note:ev.note}):chip({t:ev.type,s:ev.s,e:ev.e,note:ev.note}); r.appendChild(c);
+    const a=el('div','alerts'), link=el('a','','Add to Google Calendar'); link.href=gcalLink(state.who,ev); link.target='_blank'; link.rel='noopener';
+    a.append(link); r.appendChild(a); up.appendChild(r);
+  });
+}
+
+/* ---- team ---- */
+function renderTeam(){
+  const h=$('#team'); h.replaceChildren();
+  STAFF.forEach(s=>{
+    const p=el('div','person'), m=el('div','meta'), a=el('a','',s.tel?s.tel.replace(/(\d{4})(\d{4})/,'$1 $2'):'No number yet'); if(s.tel)a.href='tel:+230'+s.tel;
+    m.append(el('b','',s.full),el('span','',s.n+' \u00b7 code '+s.code),a); p.append(el('div','av',s.n[0]),m); h.appendChild(p);
+  });
+}
+
+
+/* ---- upload: read an .xlsx laid out like the original roster ---- */
+const serialISO=n=>iso(new Date(Math.round((n-25569)*864e5)));
+function parseCell(v){
+  if(v==null||String(v).trim()==='')return{t:'ph'}; // blank under a holiday column
+  const s=String(v).trim(), u=s.toUpperCase();
+  if(u==='OFF')return{t:'off'}; if(u.startsWith('L.L'))return{t:'ll'};
+  if(u.startsWith('PUBLIC HOLIDAY')){const n=s.match(/\[(.*)\]/);return n?{t:'ph',note:n[1].trim()}:{t:'ph'}}
+  const m=s.match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):?(\d{2})/);
+  if(!m)return{t:'note',note:s};
+  const p=n=>String(n).padStart(2,'0'), r={t:'shift',s:`${p(m[1])}:${m[2]}`,e:`${p(m[3])}:${m[4]}`};
+  const tags=[...s.matchAll(/\[\s*([^\]]*?)\s*\]/g)].map(x=>x[1]);
+  if(tags.includes('OT'))r.t='ot'; else if(tags[0])r.note=tags[0];
+  return r;
+}
+function parseStandby(v){
+  if(v==null||String(v).trim()==='')return null;
+  const s=String(v).trim(), who=s.split('[')[0].trim().split(/\s+/)[0], w=s.match(/\[\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*\]/);
+  const r={who:who.charAt(0).toUpperCase()+who.slice(1).toLowerCase()}; if(w){r.s=w[1];r.e=w[2]} if(/BLACK FRIDAY/i.test(s))r.note='Black Friday'; return r;
+}
+function parseRoster(buf){
+  const wb=XLSX.read(buf,{type:'array'}), days={}, codes={}, warn=[];
+  wb.SheetNames.forEach(sn=>{
+    const ws=wb.Sheets[sn]; if(!ws['!ref'])return;
+    const R=XLSX.utils.decode_range(ws['!ref']), grid=[];
+    for(let r=0;r<=R.e.r;r++){grid[r]=[];for(let c=0;c<=R.e.c;c++){const a=ws[XLSX.utils.encode_cell({r,c})];grid[r][c]=a?a.v:undefined}}
+    (ws['!merges']||[]).forEach(m=>{const v=grid[m.s.r][m.s.c];for(let r=m.s.r;r<=m.e.r;r++)for(let c=m.s.c;c<=m.e.c;c++)if(r!==m.s.r||c!==m.s.c)grid[r][c]=v}); // merged cells repeat their value
+    for(let r=0;r<grid.length;r++){
+      if(String(grid[r][0]||'').trim().toLowerCase()!=='noms')continue;
+      const cols=[]; grid[r].forEach((v,c)=>{if(c>=2&&typeof v==='number'&&v>40000)cols.push([c,serialISO(v)])});
+      if(!cols.length)continue;
+      let q=r+1;
+      for(;q<grid.length&&q<r+16&&!/^stand\s*by/i.test(String(grid[q][0]||'').trim());q++){
+        const code=String(grid[q][0]||'').trim(), n=String(grid[q][1]||'').trim(); if(!n)continue;
+        codes[n]=codes[n]||code;
+        cols.forEach(([c,d])=>{const x=parseCell(grid[q][c]); if(x.t==='note')warn.push(`${sn}: ${n} on ${d} reads "${x.note}"`); (days[d]=days[d]||{staff:{},standby:null}).staff[n]=x});
+      }
+      if(q<grid.length&&q<r+16)cols.forEach(([c,d])=>{(days[d]=days[d]||{staff:{},standby:null}).standby=parseStandby(grid[q][c])});
+      else warn.push(`${sn}: no Stand By Roster row under the week of ${cols[0][1]}`);
+      r=q;
+    }
+  });
+  if(!Object.keys(days).length)throw new Error('No weeks found. Each week needs a row starting with "Noms" and dates across it.');
+  return{days,codes,warn};
+}
+function parseContacts(buf){
+  const wb=XLSX.read(buf,{type:'array'}), rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true});
+  return rows.map(r=>({full:String(r[0]||'').replace(/\s+/g,' ').trim(),tel:String(r[1]==null?'':r[1]).replace(/\D/g,'')})).filter(c=>c.full&&c.tel.length>=6);
+}
+function whoIs(label,names,contacts){ // nickname in [brackets], a first name, or any word of the full name
+  const l=label.toLowerCase(), nick=(label.match(/\[\s*(.*?)\s*\]/)||[])[1];
+  const hit=n=>names.find(x=>x.toLowerCase()===n.toLowerCase());
+  if(nick&&hit(nick))return hit(nick);
+  const words=l.split(/[\s\[\]]+/); return names.find(x=>words.includes(x.toLowerCase()))||null;
+}
+function mergeUpload(old,up,contacts){
+  const staff=old.staff.map(s=>({...s})), warn=[...up.warn];
+  Object.entries(up.codes).forEach(([n,code])=>{const s=staff.find(x=>x.n===n); if(s)s.code=code||s.code; else staff.push({n,full:n,tel:'',code})});
+  staff.sort((a,b)=>a.code<b.code?-1:1);
+  const names=staff.map(s=>s.n);
+  (contacts||[]).forEach(c=>{const n=whoIs(c.full,names); const s=staff.find(x=>x.n===n); if(s){s.full=c.full.replace(/\s*\[.*?\]/,'');s.tel=c.tel} else warn.push(`Contact "${c.full}" does not match any technician`)});
+  const alias=n=>{ if(names.includes(n))return n; const s=staff.find(x=>x.full.toLowerCase().split(/\s+/).includes(n.toLowerCase())); return s?s.n:null };
+  Object.entries(up.days).forEach(([d,v])=>{
+    if(v.standby){const a=alias(v.standby.who); if(a)v.standby.who=a; else{warn.push(`Standby "${v.standby.who}" on ${d} is not a technician on the roster`)}}
+  });
+  const days={...old.days,...up.days};
+  return{data:{rev:'local',staff,days},warn};
+}
+async function onUpload(){
+  const st=$('#up-status'), fr=$('#f-roster').files[0], fc=$('#f-contacts').files[0]; st.replaceChildren();
+  try{
+    if(typeof XLSX==='undefined')throw new Error('The spreadsheet reader did not load. Check the connection and reload the page.');
+    let contacts=null, up={days:{},codes:{},warn:[]};
+    if(fc)contacts=parseContacts(await fc.arrayBuffer());
+    if(fr)up=parseRoster(await fr.arrayBuffer()); else if(!contacts)return;
+    const {data,warn}=mergeUpload(DATA,up,contacts);
+    setData(data); try{localStorage.setItem(LS,JSON.stringify({base:BASE.rev,data}))}catch(e){}
+    if(!STAFF.some(s=>s.n===state.who))state.who='all';
+    state.date=clamp(TODAY0<MIN?MIN:TODAY0>MAX?MAX:TODAY0);
+    const k=Object.keys(up.days).sort();
+    st.appendChild(el('div','ok',(k.length?`Loaded ${k.length} days (${fmt(k[0],{day:'numeric',month:'short'})} \u2013 ${fmt(k[k.length-1],{day:'numeric',month:'short',year:'numeric'})})`:'Contacts updated')+`. ${STAFF.length} technicians, roster now runs ${fmt(MIN,{day:'numeric',month:'short'})} \u2013 ${fmt(MAX,{day:'numeric',month:'short',year:'numeric'})}.`));
+    if(warn.length){const u=el('ul'); warn.slice(0,12).forEach(w=>u.appendChild(el('li','',w))); if(warn.length>12)u.appendChild(el('li','',`and ${warn.length-12} more`)); st.append(el('div','',`${warn.length} thing${warn.length>1?'s':''} to check:`),u)}
+    renderTeam(); render();
+  }catch(e){st.appendChild(el('div','bad',e.message||'That file could not be read.'))}
+}
+$('#f-roster').onchange=onUpload; $('#f-contacts').onchange=onUpload;
+$('#reset').onclick=()=>{try{localStorage.removeItem(LS)}catch(e){} setData(BASE);state.who='all';state.date=clamp(TODAY);$('#f-roster').value='';$('#f-contacts').value='';$('#up-status').replaceChildren(el('div','ok','Back to the original roster.'));renderTeam();render()};
+let ART=null; (async()=>{try{ART=await claude.use('artifact')}catch(e){ART=null} if(ART)$('#saveall').hidden=false})();
+$('#saveall').onclick=async()=>{
+  const st=$('#up-status'), c=document.documentElement.cloneNode(true);
+  ['people','day-cards','grid','legend','range','week-range','h-day','rem-pick','rem-for','preview','upcoming','team'].forEach(i=>{c.querySelector('#'+i).innerHTML=''});
+  c.querySelector('#roster-data').textContent=JSON.stringify({...DATA,rev:String(Date.now())}).replace(/</g,'\\u003c');
+  try{await ART.publish('<!DOCTYPE html>\n'+c.outerHTML)}catch(e){st.replaceChildren(el('div','bad','Could not save for everyone: '+(e&&e.message||'only editors of this page can do that.')))}
+};
+
+
+/* ---- duty bot: alerts while the page is open, lead minutes before the viewer's next duty ---- */
+const ME='helpdesk-me', SEEN='helpdesk-bot-seen';
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let botOpen=false, audio=null, soundOn=false;
+const dayDiff=(a,b)=>Math.round((D(a)-D(b))/864e5);
+function nextDuty(name){ // first timed duty that has not started yet, with minutes until it starts
+  const now=nowMU();
+  for(const ev of duty(name,now.date,{sb:true})){if(!ev.s)continue; const m=dayDiff(ev.date,now.date)*1440+mins(ev.s)-now.min; if(m>0)return{...ev,m}}
+  return null;
+}
+const inTxt=m=>m<60?`${m} min`:m<1440?`${Math.floor(m/60)} h ${m%60} min`:`${Math.floor(m/1440)} d ${Math.floor(m%1440/60)} h`;
+/* bot speech: phone text-to-speech in the Android app, the browser's voice elsewhere */
+const sayIn=m=>{const d=Math.floor(m/1440),h=Math.floor(m%1440/60),n=m%60,p=(v,u)=>v?`${v} ${u}${v>1?'s':''}`:'';return[p(d,'day'),p(h,'hour'),d?'':p(n,'minute')].filter(Boolean).join(' and ')||'less than a minute'};
+const CAN_TALK=!!(window.Android&&window.Android.speak)||('speechSynthesis' in window);
+function speak(t){
+  try{ if(window.Android&&window.Android.speak){window.Android.speak(t);return}
+    const u=new SpeechSynthesisUtterance(t); u.lang='en-GB'; u.rate=.95; speechSynthesis.cancel(); speechSynthesis.speak(u) }catch(e){}
+}
+const dutyWord=ev=>ev.type==='sb'?'standby duty':ev.type==='ot'?'an overtime shift':'a shift';
+const sayNext=(me,nx)=>nx?`Hello ${me}. Your next duty is ${dutyWord(nx)} on ${fmt(nx.date,{weekday:'long',day:'numeric',month:'long'})}, from ${nx.s} to ${nx.e}. That is in ${sayIn(nx.m)}.`:`Hello ${me}. You have no more duty in this roster.`;
+const sayAlert=(me,ev,m)=>`Attention ${me}. Your ${ev.type==='sb'?'standby duty':ev.type==='ot'?'overtime shift':'shift'} starts in ${sayIn(m)}, at ${ev.s}. It runs until ${ev.e}.`;
+const sayEve=(me,ev)=>`Reminder for ${me}. Tomorrow, ${fmt(ev.date,{weekday:'long',day:'numeric',month:'long'})}, you have ${dutyWord(ev)}${ev.s?` from ${ev.s} to ${ev.e}`:''}.`;
+function chime(){ if(!soundOn||!audio)return; const t=audio.currentTime;
+  [880,1175,1568].forEach((f,i)=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(.0001,t+i*.18);g.gain.exponentialRampToValueAtTime(.25,t+i*.18+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.18+.4);o.start(t+i*.18);o.stop(t+i*.18+.45)})}
+function botTick(){
+  const bot=$('#bot'), bb=$('#bot-bubble'), me=store.get(ME), lead=+$('#lead').value||60;
+  bb.replaceChildren();
+  if(!me||!STAFF.some(s=>s.n===me)){ syncNative();
+    bot.classList.remove('alert');
+    bb.append(el('b','','Hi! I\u2019m your duty bot.'),el('span','',`Tell me who you are and I\u2019ll warn you ${inTxt(lead)} before each duty while this page is open.`));
+    const sel=el('select'); sel.id='bot-me'; sel.setAttribute('aria-label','Who are you');
+    sel.appendChild(el('option','','Choose your name')); STAFF.forEach(s=>{const o=el('option','',s.n);o.value=s.n;sel.appendChild(o)});
+    sel.onchange=()=>{store.set(ME,sel.value);botTick()}; bb.appendChild(sel); bb.hidden=!botOpen; return;
+  }
+  const nx=nextDuty(me), key=nx&&`${me}|${nx.date}|${nx.type}`;
+  const alerting=nx&&nx.m<=lead&&store.get(SEEN)!==key;
+  bot.classList.toggle('alert',!!alerting);
+  if(!nx){bb.append(el('b','',`All clear, ${me}`),el('span','','No more duty in this roster. Upload the next sheet below.'))}
+  else{
+    const what=nx.type==='sb'?'Standby':nx.type==='ot'?'Overtime':'Shift';
+    bb.append(el('b','',alerting?`${what} in ${inTxt(nx.m)}!`:`Next duty, ${me}`),
+      el('span','',`${fmt(nx.date,{weekday:'long',day:'numeric',month:'short'})}, ${nx.s}\u2013${nx.e}${alerting?'':` \u00b7 in ${inTxt(nx.m)}`}`));
+    if(alerting&&!bot.dataset.rang){bot.dataset.rang=key;chime();botOpen=true; if(soundOn&&!(window.Android&&window.Android.speak))setTimeout(()=>speak(sayAlert(me,nx,nx.m)),1300)} // the app's own alarm speaks this
+  }
+  const r=el('div','row2');
+  if(alerting){const ok=el('button','btn primary','Got it');ok.type='button';ok.onclick=()=>{store.set(SEEN,key);delete $('#bot').dataset.rang;botTick()};r.appendChild(ok)}
+  if(CAN_TALK){const t=el('button','btn','Say it');t.type='button';t.onclick=()=>speak(alerting?sayAlert(me,nx,nx.m):sayNext(me,nx));r.appendChild(t)}
+  const snd=el('button','btn',soundOn?'Sound on':'Turn on sound');snd.type='button';snd.setAttribute('aria-pressed',soundOn);
+  snd.onclick=()=>{soundOn=!soundOn; if(soundOn){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();chime()}catch(e){soundOn=false}} botTick()};
+  const sw=el('button','btn','Not me');sw.type='button';sw.onclick=()=>{store.set(ME,'');botTick()};
+  r.append(snd,sw); bb.appendChild(r); bb.hidden=!botOpen;
+  $('#bot-btn').setAttribute('aria-expanded',botOpen);
+  syncNative();
+}
+
+/* ---- Android app: hand the viewer's upcoming alerts to the phone's alarm service ---- */
+// shortcut: Mauritius is a fixed UTC+4 with no DST; revisit if the team changes time zone
+const epoch=(d,m)=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))+(m-240)*6e4;
+let lastSync='';
+function syncNative(){
+  if(!window.Android||!window.Android.schedule)return;
+  const me=store.get(ME), o=settings(), now=Date.now(), list=[];
+  if(me&&STAFF.some(s=>s.n===me))duty(me,nowMU().date,o).forEach(ev=>{
+    const what=ev.type==='sb'?'Standby':ev.type==='ot'?'Overtime':'Shift', when=ev.s?`${ev.s}\u2013${ev.e}`:'on call', day=fmt(ev.date,{weekday:'long',day:'numeric',month:'short'});
+    const eve=epoch(add(ev.date,-1),mins(o.eve)); if(eve>now)list.push({at:eve,title:`Tomorrow: ${what} ${when}`,text:`${day} \u00b7 IT Helpdesk`,alarm:false,say:sayEve(me,ev)});
+    if(ev.s){const a=epoch(ev.date,mins(ev.s)-o.lead); if(a>now)list.push({at:a,title:`${what} in ${o.lead} min`,text:`${when} \u00b7 ${day}`,alarm:true,say:sayAlert(me,ev,o.lead)})}
+  });
+  const j=JSON.stringify(list); if(j!==lastSync){lastSync=j;window.Android.schedule(j)}
+}
+$('#bot-btn').onclick=()=>{botOpen=!botOpen;botTick();
+  const me=store.get(ME); if(botOpen&&me&&STAFF.some(s=>s.n===me)){const nx=nextDuty(me);speak(nx&&nx.m<=(+$('#lead').value||60)?sayAlert(me,nx,nx.m):sayNext(me,nx))}};
+setInterval(botTick,30000);
+
+
+/* ---- online roster (Android app): re-read a shared sheet link and refresh roster + alarms ---- */
+const LINK='helpdesk-roster-url', LINK_AT='helpdesk-roster-checked', DEFAULT_ROSTER_URL='';
+function directLink(u){ // turn a share link into a direct .xlsx download
+  u=u.trim(); let m;
+  if((m=u.match(/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/)))return`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx`;
+  if((m=u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/)))return`https://drive.google.com/uc?export=download&id=${m[1]}`;
+  // OneDrive for work (SharePoint): download=1 turns a share link into the file itself
+  if(/\.sharepoint\.com\//.test(u))return/[?&]download=1/.test(u)?u:u+(u.includes('?')?'&':'?')+'download=1';
+  // personal OneDrive: the public shares API serves the file behind an "Anyone with the link" share
+  if(/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//.test(u))return'https://api.onedrive.com/v1.0/shares/u!'+btoa(u).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-')+'/root/content';
+  if(/dropbox\.com/.test(u)){const v=u.replace(/([?&])dl=0/,'$1dl=1');return/[?&]dl=1/.test(v)?v:v+(v.includes('?')?'&':'?')+'dl=1'}
+  return u;
+}
+const hasNet=()=>!!(window.Android&&window.Android.fetchRoster);
+function onlineStatus(t,bad){const s=$('#net-status');s.className=bad?'bad':'ok';s.textContent=t}
+function syncOnline(force){
+  const u=store.get(LINK)||DEFAULT_ROSTER_URL; if(!hasNet()||!u)return;
+  if(!force&&Date.now()-(+store.get(LINK_AT)||0)<5*60e3)return;
+  store.set(LINK_AT,String(Date.now())); onlineStatus('Checking the online roster\u2026');
+  window.Android.fetchRoster(directLink(u));
+}
+window.onRosterFetched=(b64,err)=>{
+  try{
+    if(err)throw new Error(`Could not reach the roster link (${err}). The app will try again later.`);
+    const bin=atob(b64), buf=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+    let up; try{up=parseRoster(buf)}catch(e){throw new Error('The link did not give a roster sheet. Check it is shared as "Anyone with the link can view" (OneDrive: Share, then Anyone with the link, Can view). If your company blocks that option, ask IT to allow it for this file.')}
+    const before=JSON.stringify(DATA.days), {data}=mergeUpload(DATA,up,null);
+    const t=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    if(JSON.stringify(data.days)===before){onlineStatus(`Roster is up to date (checked ${t}).`);return}
+    setData(data); try{localStorage.setItem(LS,JSON.stringify({base:BASE.rev,data}))}catch(e){}
+    if(!STAFF.some(x=>x.n===state.who))state.who='all';
+    renderTeam(); render(); botTick();
+    const k=Object.keys(up.days).sort();
+    onlineStatus(`Roster updated at ${t}: now runs to ${fmt(MAX,{day:'numeric',month:'short',year:'numeric'})}, ${k.length} days read. Alarms refreshed.`);
+  }catch(e){onlineStatus(e.message,true)}
+};
+if(hasNet()){
+  $('#net').hidden=false; $('#f-url').value=store.get(LINK)||DEFAULT_ROSTER_URL;
+  $('#net-save').onclick=()=>{const u=$('#f-url').value.trim(); if(!/^https:\/\//.test(u)){onlineStatus('Paste a link that starts with https://',true);return} store.set(LINK,u); syncOnline(true)};
+  setInterval(()=>syncOnline(false),15*60e3);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncOnline(false)});
+}
+
+/* ---- wiring ---- */
+function render(){$('#range').textContent=`${fmt(MIN,{day:'numeric',month:'short'})} \u2013 ${fmt(MAX,{day:'numeric',month:'short',year:'numeric'})} \u00b7 ${STAFF.length} technicians`;pills($('#people'));renderDay();renderWeek();renderReminders()}
+$('#btn-today').onclick=()=>{state.date=clamp(TODAY);render()};
+$('#prev-day').onclick=()=>{state.date=clamp(add(state.date,-1));render()};
+$('#next-day').onclick=()=>{state.date=clamp(add(state.date,1));render()};
+$('#prev-wk').onclick=()=>{state.date=clamp(add(state.date,-7));render()};
+$('#next-wk').onclick=()=>{state.date=clamp(add(state.date,7));render()};
+['eve','lead','sb'].forEach(i=>$('#'+i).addEventListener('input',()=>{renderReminders();botTick()}));
+$('#show-ics').onclick=()=>{const t=$('#ics-text');t.value=buildICS(state.who,settings());t.hidden=!t.hidden;if(!t.hidden){t.focus();t.select()}};
+let DL=null; (async()=>{try{DL=await claude.use('downloads')}catch(e){DL=null}})();
+$('#dl').onclick=async()=>{
+  const ics=buildICS(state.who,settings());
+  try{ if(!DL)throw 0; await DL.save({filename:`helpdesk-${state.who.toLowerCase()}.ics`,data:new Blob([ics],{type:'text/calendar'})}) }
+  catch(e){const t=$('#ics-text');t.value=ics;t.hidden=false;t.select()} // fallback: copy the text and save it as an .ics file
+};
+renderLegend(); renderTeam(); render(); botTick(); syncOnline(true);
+</script>
+</body>
+</html>
