@@ -186,6 +186,16 @@ textarea.ics{width:100%;height:120px;border:1px solid var(--line);border-radius:
 
   <section class="card" aria-labelledby="h-rem">
     <h2 id="h-rem">Reminders and calendar <small id="rem-for"></small></h2>
+    <div class="voice" id="voice-box">
+      <div class="form">
+        <label class="full"><span>Read reminders aloud on this phone</span><select id="voice"><option value="1" selected>Yes, speak each reminder</option><option value="0">No, sound and notification only</option></select></label>
+      </div>
+      <div class="actions">
+        <button class="btn" id="voice-test" type="button">Test voice</button>
+        <button class="btn" id="voice-set" type="button" hidden>Open voice settings</button>
+      </div>
+      <p class="note" id="voice-status" role="status" aria-live="polite"></p>
+    </div>
     <div id="rem-pick" class="people"></div>
     <div class="two" id="rem-body">
       <div>
@@ -587,14 +597,49 @@ function syncNative(){
   const me=store.get(ME), o=settings(), now=Date.now(), list=[];
   if(me&&STAFF.some(s=>s.n===me))duty(me,nowMU().date,o).forEach(ev=>{
     const what=ev.type==='sb'?'Standby':ev.type==='ot'?'Overtime':'Shift', when=ev.s?`${ev.s}\u2013${ev.e}`:'on call', day=fmt(ev.date,{weekday:'long',day:'numeric',month:'short'});
-    const eve=epoch(add(ev.date,-1),mins(o.eve)); if(eve>now)list.push({at:eve,title:`Tomorrow: ${what} ${when}`,text:`${day} \u00b7 IT Helpdesk`,alarm:false,say:sayEve(me,ev)});
-    if(ev.s){const a=epoch(ev.date,mins(ev.s)-o.lead); if(a>now)list.push({at:a,title:`${what} in ${o.lead} min`,text:`${when} \u00b7 ${day}`,alarm:true,say:sayAlert(me,ev,o.lead)})}
+    const eve=epoch(add(ev.date,-1),mins(o.eve)); if(eve>now)list.push({at:eve,title:`Tomorrow: ${what} ${when}`,text:`${day} \u00b7 IT Helpdesk`,alarm:false,say:voiceOn()?sayEve(me,ev):''});
+    if(ev.s){const a=epoch(ev.date,mins(ev.s)-o.lead); if(a>now)list.push({at:a,title:`${what} in ${o.lead} min`,text:`${when} \u00b7 ${day}`,alarm:true,say:voiceOn()?sayAlert(me,ev,o.lead):''})}
   });
   const j=JSON.stringify(list); if(j!==lastSync){lastSync=j;window.Android.schedule(j)}
 }
 $('#bot-btn').onclick=()=>{botOpen=!botOpen;botTick();
   const me=store.get(ME); if(botOpen&&me&&STAFF.some(s=>s.n===me)){const nx=nextDuty(me);speak(nx&&nx.m<=(+$('#lead').value||60)?sayAlert(me,nx,nx.m):sayNext(me,nx))}};
 setInterval(botTick,30000);
+
+/* ---- read-aloud switch, Test voice and the phone's voice status ---- */
+const VOICE='helpdesk-voice';
+function voiceOn(){const v=document.getElementById('voice');return !v||v.value!=='0'} // hoisted: syncNative can run before this block
+function voiceStatus(){
+  const st=$('#voice-status'), set=$('#voice-set'), off=voiceOn()?'':' Reading aloud is switched off, so reminders only ring and show a notification.';
+  set.hidden=true;
+  if(!(window.Android&&window.Android.ttsStatus)){
+    st.textContent=('speechSynthesis' in window?'In the Android app, the phone reads each reminder aloud. Here, Test voice uses this browser\u2019s voice.':'This browser cannot speak. In the Android app, the phone reads each reminder aloud.')+off;
+    return;
+  }
+  let v={}; try{v=JSON.parse(window.Android.ttsStatus())}catch(e){}
+  const eng=v.engine?` (${v.engine})`:'';
+  if(v.state==='starting'){st.textContent='Getting the phone\u2019s voice ready\u2026';setTimeout(voiceStatus,1000);return}
+  if(v.state==='ready')st.textContent=`Voice ready${eng}, ${v.lang||'English'}.`+(off||' Each reminder is read aloud after its sound.');
+  else if(v.state==='no_language'){st.textContent=`The phone\u2019s voice${eng} has no English installed, so reminders may be read in another language. Open voice settings and download English.`+off;set.hidden=false}
+  else if(v.state==='no_engine'){st.textContent='This phone has no text-to-speech voice. Install Speech Services by Google, then open the app again.'+off;set.hidden=false}
+  else{st.textContent=`The phone\u2019s voice${eng} did not start. Open voice settings and check the preferred engine.`+off;set.hidden=false}
+}
+(function initVoice(){
+  let saved=store.get(VOICE);
+  if(saved===null&&window.Android&&window.Android.voiceOn){try{saved=window.Android.voiceOn()?'1':'0'}catch(e){}}
+  $('#voice').value=saved==='0'?'0':'1';
+  const push=()=>{store.set(VOICE,$('#voice').value);try{window.Android&&window.Android.setVoice&&window.Android.setVoice(voiceOn())}catch(e){}};
+  push();
+  $('#voice').addEventListener('input',()=>{push();voiceStatus();lastSync='';syncNative()});
+  $('#voice-set').onclick=()=>{try{window.Android.openVoiceSettings()}catch(e){}};
+  $('#voice-test').onclick=()=>{
+    const me=store.get(ME), known=me&&STAFF.some(s=>s.n===me), nx=known?nextDuty(me):null;
+    const t=`This is a voice test. ${known?sayNext(me,nx):'Your duty reminders will be read aloud like this.'}`;
+    if(window.Android&&window.Android.testVoice){window.Android.testVoice(t);$('#voice-status').textContent='Playing a test reminder now. You should hear the notification sound, then this voice. If it stays silent, turn up the notification volume.';setTimeout(voiceStatus,9000)}
+    else speak(t);
+  };
+  voiceStatus(); lastSync=''; syncNative();
+})();
 
 
 /* ---- online roster (Android app): re-read a shared sheet link and refresh roster + alarms ---- */

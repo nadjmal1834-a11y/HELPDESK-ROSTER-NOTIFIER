@@ -7,7 +7,10 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.content.pm.ApplicationInfo;
+import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
+import android.util.Log;
 import java.util.Locale;
 import android.util.Base64;
 import java.io.ByteArrayOutputStream;
@@ -35,12 +38,24 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady;
     private String ttsQueued;
+    /** starting, ready, no_engine, no_language or failed: shown in the app's voice status line */
+    private volatile String ttsState = "starting";
+    private volatile String ttsLang = "";
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         tts = new TextToSpeech(this, st -> {
-            ttsReady = st == TextToSpeech.SUCCESS;
-            if (ttsReady) { tts.setLanguage(Locale.UK); if (ttsQueued != null) say(ttsQueued); }
+            if (st != TextToSpeech.SUCCESS) {
+                ttsState = tts.getEngines().isEmpty() ? "no_engine" : "failed";
+                Log.w(Speech.TAG, "voice did not start: " + ttsState);
+                return;
+            }
+            Locale l = Speech.pickEnglish(tts);
+            ttsLang = l == null ? "" : l.getDisplayName(Locale.UK);
+            ttsState = l == null ? "no_language" : "ready";
+            ttsReady = true; // with no English voice the engine still reads in its default language
+            Log.i(Speech.TAG, "voice " + ttsState + " " + ttsLang + " via " + tts.getDefaultEngine());
+            if (ttsQueued != null) say(ttsQueued);
         });
         web = new WebView(this);
         setContentView(web);
@@ -96,6 +111,35 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface public void schedule(String json) { Alarms.replace(MainActivity.this, json); }
         @JavascriptInterface public void speak(String text) { runOnUiThread(() -> say(text)); }
+        /** The read-aloud switch, kept on the phone so alarms that are already set follow it. */
+        @JavascriptInterface public void setVoice(boolean on) { Speech.setEnabled(MainActivity.this, on); }
+        @JavascriptInterface public boolean voiceOn() { return Speech.enabled(MainActivity.this); }
+        /** JSON {state, engine, lang} for the voice status line. */
+        @JavascriptInterface public String ttsStatus() {
+            try {
+                return new JSONObject().put("state", ttsState).put("engine", engineName()).put("lang", ttsLang).toString();
+            } catch (Exception e) { return "{\"state\":\"failed\"}"; }
+        }
+        /** Plays a reminder through the same notification and speech path as a real alarm. */
+        @JavascriptInterface public void testVoice(String text) {
+            Intent i = new Intent(MainActivity.this, AlarmReceiver.class).setAction("duty.test")
+                    .putExtra("title", "Voice test").putExtra("text", "This is how your duty reminders will sound")
+                    .putExtra("alarm", false).putExtra("say", text).putExtra("test", true);
+            sendBroadcast(i);
+        }
+        /** Opens the phone's text-to-speech settings; with no engine, the Play Store page for Google's. */
+        @JavascriptInterface public void openVoiceSettings() {
+            runOnUiThread(() -> {
+                boolean none = "no_engine".equals(ttsState);
+                Intent[] tries = none
+                        ? new Intent[]{new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.tts")),
+                                       new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts"))}
+                        : new Intent[]{new Intent("com.android.settings.TTS_SETTINGS"), new Intent(Settings.ACTION_SETTINGS)};
+                for (Intent i : tries) {
+                    try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (Exception ignored) { }
+                }
+            });
+        }
         /** Downloads the shared roster sheet and hands it back to the page as base64. */
         @JavascriptInterface public void fetchRoster(String url) {
             new Thread(() -> {
@@ -106,6 +150,16 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> web.evaluateJavascript(js, null));
             }).start();
         }
+    }
+
+    /** The default speech engine's name as the phone shows it, such as "Speech Services by Google". */
+    private String engineName() {
+        try {
+            String pkg = tts.getDefaultEngine();
+            if (pkg == null) return "";
+            ApplicationInfo ai = getPackageManager().getApplicationInfo(pkg, 0);
+            return String.valueOf(getPackageManager().getApplicationLabel(ai));
+        } catch (Exception e) { return ""; }
     }
 
     private static byte[] download(String url) throws IOException {

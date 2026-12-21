@@ -14,7 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import java.util.Locale;
+import android.util.Log;
 
 /** Shows the duty notification: alarm sound for the before-shift alert, normal sound for the evening one. */
 public class AlarmReceiver extends BroadcastReceiver {
@@ -43,27 +43,36 @@ public class AlarmReceiver extends BroadcastReceiver {
                 .setCategory(alarm ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER);
         try { nm.notify((int) (System.currentTimeMillis() % 100000), b.build()); } catch (SecurityException ignored) { }
         String say = in.getStringExtra("say");
-        if (say != null && !say.isEmpty()) speakAfterTone(c.getApplicationContext(), say, alarm, goAsync());
+        boolean test = in.getBooleanExtra("test", false);
+        // the in-app switch is checked here too, so alarms set before it was turned off stay quiet
+        if (say != null && !say.isEmpty() && (test || Speech.enabled(c))) speakAfterTone(c.getApplicationContext(), say, alarm, goAsync());
     }
 
     /** Reads the alert aloud once the notification tone has played; the receiver stays alive until speech ends. */
     private static void speakAfterTone(Context c, String say, boolean alarm, PendingResult done) {
         final TextToSpeech[] t = new TextToSpeech[1];
-        final Runnable finish = () -> { if (t[0] != null) t[0].shutdown(); done.finish(); };
+        final boolean[] over = {false};
+        final Runnable finish = () -> { // runs once: after speech, on error, or at the time limit
+            if (over[0]) return;
+            over[0] = true;
+            if (t[0] != null) t[0].shutdown();
+            done.finish();
+        };
         Handler h = new Handler(Looper.getMainLooper());
-        h.postDelayed(finish, 9000); // broadcasts may only run ~10 s
+        h.postDelayed(() -> { Log.w(Speech.TAG, "reminder speech cut off at the 9.5 s limit"); finish.run(); }, 9500); // broadcasts may only run ~10 s
         t[0] = new TextToSpeech(c, st -> {
-            if (st != TextToSpeech.SUCCESS) return;
-            t[0].setLanguage(Locale.UK);
+            if (st != TextToSpeech.SUCCESS) { Log.w(Speech.TAG, "reminder voice could not start: " + st); return; }
+            if (Speech.pickEnglish(t[0]) == null) Log.w(Speech.TAG, "no English voice installed; using the engine default");
             t[0].setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(alarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             t[0].setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { h.removeCallbacksAndMessages(null); h.post(finish); }
-                @Override public void onError(String id) { h.removeCallbacksAndMessages(null); h.post(finish); }
+                @Override public void onStart(String id) { Log.i(Speech.TAG, "reading reminder aloud"); }
+                @Override public void onDone(String id) { Log.i(Speech.TAG, "reminder read aloud"); h.removeCallbacksAndMessages(null); h.post(finish); }
+                @Override public void onError(String id) { Log.w(Speech.TAG, "reminder speech failed"); h.removeCallbacksAndMessages(null); h.post(finish); }
             });
-            h.postDelayed(() -> t[0].speak(say, TextToSpeech.QUEUE_FLUSH, null, "duty"), 1800);
+            // let the notification tone play first; the alarm tone is longer than the reminder chime
+            h.postDelayed(() -> t[0].speak(say, TextToSpeech.QUEUE_FLUSH, null, "duty"), alarm ? 1800 : 1000);
         });
     }
 }
