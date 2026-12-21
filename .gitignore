@@ -1,0 +1,13 @@
+# private roster data (staff names, phone numbers) - never commit
+web/roster.json
+index.html
+android/app/src/main/assets/index.html
+calendars/
+*.apk
+*.xlsx
+# build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
