@@ -29,6 +29,16 @@ jobs:
           name: sample-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 3
+      - name: Collect signing tools (zipalign, apksigner) for local signing
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p signing-tools && cp -r "$BT"/zipalign "$BT"/lib "$BT"/lib64 signing-tools/ 2>/dev/null || true
+          echo "$BT" > signing-tools/VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signing-tools
+          path: signing-tools/
+          retention-days: 1
 
   phone-test:
     needs: build
