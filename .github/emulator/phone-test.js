@@ -22,12 +22,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.evaluate(() => document.getElementById('voice-box').scrollIntoView());
     shot('screen-voice');
     await page.click('#voice-test');
-    await sleep(12000);
+    await sleep(4000); shot('screen-during-test');
+    await sleep(14000);
     shot('screen-after-test');
-    const lc = logcat();
+    let lc = logcat();
     log('test speech started', /reading reminder aloud/.test(lc));
     log('test speech finished', /reminder read aloud/.test(lc));
-    log('speech problems', lc.split('\n').filter(l => /could not start|speech failed|cut off|no English/.test(l)));
+    log('speech problems', lc.split('\n').filter(l => /could not start|speech failed|cut off|stopped after|not allowed|no English/.test(l)));
+    // a real alarm, 20 s from now, with the app sent to the background
+    await page.evaluate(() => window.Android.schedule(JSON.stringify([{ at: Date.now() + 20000, title: 'Shift in 60 min', text: 'Test alarm', alarm: true, say: 'Attention Alex. Your shift starts in 1 hour, at 10:30. It runs until 18:00.' }])));
+    execSync('adb logcat -c'); execSync('adb shell input keyevent KEYCODE_HOME');
+    await sleep(40000);
+    lc = logcat();
+    log('background alarm speech started', /reading reminder aloud/.test(lc));
+    log('background alarm speech finished', /reminder read aloud/.test(lc));
+    log('background alarm problems', lc.split('\n').filter(l => /could not start|speech failed|cut off|stopped after|not allowed|no English/.test(l)));
+    execSync('adb shell am start -n mu.myt.helpdeskroster/.MainActivity'); await sleep(3000);
+    try { await page.evaluate(() => { lastSync = ''; syncNative(); }); } catch (e) { log('restore alarms', 'page reloaded, alarms reset on next open'); }
     await page.selectOption('#voice', '0'); await sleep(1500);
     log('native voice on after switching off', await page.evaluate(() => window.Android.voiceOn()));
     log('status when off', await page.textContent('#voice-status'));

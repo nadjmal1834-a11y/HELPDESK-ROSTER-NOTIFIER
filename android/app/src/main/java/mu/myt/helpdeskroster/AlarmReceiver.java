@@ -45,10 +45,12 @@ public class AlarmReceiver extends BroadcastReceiver {
         String say = in.getStringExtra("say");
         boolean test = in.getBooleanExtra("test", false);
         // the in-app switch is checked here too, so alarms set before it was turned off stay quiet
-        if (say != null && !say.isEmpty() && (test || Speech.enabled(c))) speakAfterTone(c.getApplicationContext(), say, alarm, goAsync());
+        if (say != null && !say.isEmpty() && (test || Speech.enabled(c))) {
+            if (!SpeakService.start(c, say, alarm)) speakAfterTone(c.getApplicationContext(), say, alarm, goAsync());
+        }
     }
 
-    /** Reads the alert aloud once the notification tone has played; the receiver stays alive until speech ends. */
+    /** Fallback when the voice service may not start: reads the alert aloud within the receiver's ~10 s. */
     private static void speakAfterTone(Context c, String say, boolean alarm, PendingResult done) {
         final TextToSpeech[] t = new TextToSpeech[1];
         final boolean[] over = {false};
