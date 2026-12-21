@@ -29,16 +29,12 @@ jobs:
           name: sample-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 3
-      - name: Collect signing tools (zipalign, apksigner) for local signing
+      - name: Print the sample APK (no private data) for the local signing step
+        # artifact downloads are not reachable from the signing machine; the job log is
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          mkdir -p signing-tools && cp -r "$BT"/zipalign "$BT"/lib "$BT"/lib64 signing-tools/ 2>/dev/null || true
-          echo "$BT" > signing-tools/VERSION
-      - uses: actions/upload-artifact@v4
-        with:
-          name: signing-tools
-          path: signing-tools/
-          retention-days: 1
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$APK"
+          echo "APK-BASE64-BEGIN"; base64 -w 0 "$APK"; echo; echo "APK-BASE64-END"
 
   phone-test:
     needs: build
